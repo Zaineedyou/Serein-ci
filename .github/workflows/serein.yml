@@ -48,6 +48,50 @@ jobs:
       - run: cargo replay
       - run: cargo replay --soak 5
 
+  extensions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: Zaineedyou/Serein
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            . -> target
+            extensions -> target
+      - name: Test and lint extension workspace
+        run: |
+          cargo fmt --manifest-path extensions/Cargo.toml --all -- --check
+          cargo test --manifest-path extensions/Cargo.toml --workspace --locked
+          cargo clippy --manifest-path extensions/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - name: Validate catalog packages
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 extensions/test_catalog.py
+          python3 extensions/catalog.py --validate
+      - name: Build extension plugins for wasm32
+        run: cargo build --manifest-path extensions/Cargo.toml --workspace --locked --release --target wasm32-unknown-unknown
+      - name: Package interface tweak plugins
+        run: |
+          mkdir -p extension-artifacts
+          for plugin in always-trust no-reply-mention silent-message-toggle stay-online better-nsfw-tag typing-indicator read-all-notifications-button game-activity-toggle; do
+            wasm="${plugin//-/_}.wasm"
+            python3 extensions/pack.py "extensions/plugins/$plugin/manifest.json" "extensions/target/wasm32-unknown-unknown/release/$wasm" "extension-artifacts/$plugin.serein-extension"
+          done
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: serein-interface-tweak-packages
+          path: extension-artifacts/*.serein-extension
+          if-no-files-found: error
+          retention-days: 14
+
   linux-arm64:
     runs-on: ubuntu-24.04-arm
     container: ubuntu:26.04
