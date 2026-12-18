@@ -1,0 +1,49 @@
+name: Serein validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Serein git ref to validate
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: Zaineedyou/Serein
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Linux native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan-dev libasound2-dev libpulse-dev cmake libclang-dev python3 dpkg-dev desktop-file-utils xvfb xauth
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.2
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check production build without development fixtures
+        run: cargo check --locked -p serein --bin serein --no-default-features
+      - name: Check offline demo targets
+        run: cargo check --locked -p serein -p ui --all-targets --features serein/demo
+      - name: Test offline typing with demo support
+        run: cargo test --locked -p serein -p ui -p client-core -p discord-api --features serein/demo --lib --bins typing
+      - name: Workspace checks (fmt, clippy, tests, policy)
+        run: cargo xtask check
+      - run: bun tests/login-handoff.cjs
+      - run: bun tests/xtask-workspace.cjs
+      - name: Linux package regression
+        run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py
+      - run: cargo replay
+      - run: cargo replay --soak 5
