@@ -81,7 +81,7 @@ jobs:
       - name: Package interface tweak plugins
         run: |
           mkdir -p extension-artifacts
-          for plugin in always-trust no-reply-mention silent-message-toggle stay-online better-nsfw-tag typing-indicator read-all-notifications-button game-activity-toggle; do
+          for plugin in always-trust no-reply-mention silent-message-toggle stay-online better-nsfw-tag typing-indicator read-all-notifications-button game-activity-toggle device-spoof-android device-spoof-ios device-spoof-windows device-spoof-macos device-spoof-linux better-folders fake-nitro message-logger-edits message-select; do
             wasm="${plugin//-/_}.wasm"
             python3 extensions/pack.py "extensions/plugins/$plugin/manifest.json" "extensions/target/wasm32-unknown-unknown/release/$wasm" "extension-artifacts/$plugin.serein-extension"
           done
